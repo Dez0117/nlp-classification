@@ -8,6 +8,7 @@ from matplotlib.colors import LinearSegmentedColormap
 from sklearn.base import BaseEstimator
 from sklearn.tree import plot_tree
 from wordcloud import WordCloud
+from models import ClassificationMetrics, RegressionMetrics
 
 
 # Common plotting configurations
@@ -192,16 +193,16 @@ def plot_numeric_relationship(
 
 
 def plot_classification_results(
-    metrics: Dict[str, Any], 
+    metrics: ClassificationMetrics, 
     model_name: str = "Model"
 ) -> None:
     """Plot classification evaluation results."""
     plt.figure(figsize=(15, 6))
 
     # Plot 1: Confusion Matrix
-    if 'Confusion Matrix' in metrics:
+    if metrics.confusion_matrix is not None:
         plt.subplot(1, 2, 1)
-        sns.heatmap(metrics['Confusion Matrix'], annot=True, fmt='d', cmap='Blues',
+        sns.heatmap(metrics.confusion_matrix, annot=True, fmt='d', cmap='Blues',
                     xticklabels=['Predicted Negative', 'Predicted Positive'],
                     yticklabels=['Actual Negative', 'Actual Positive'])
         plt.title(f'{model_name} - Confusion Matrix', fontsize=14)
@@ -209,11 +210,10 @@ def plot_classification_results(
         plt.ylabel('True Label', fontsize=12)
 
     # Plot 2: ROC Curve (if available)
-    if 'ROC Curve' in metrics:
-        roc_data = metrics['ROC Curve']
+    if metrics.roc_curve is not None and metrics.roc_auc is not None:
         plt.subplot(1, 2, 2)
-        plt.plot(roc_data['fpr'], roc_data['tpr'], color='darkorange', lw=2,
-                 label=f'ROC curve (AUC = {metrics["ROC AUC"]:.2f})')
+        plt.plot(metrics.roc_curve.fpr, metrics.roc_curve.tpr, color='darkorange', lw=2,
+                 label=f'ROC curve (AUC = {metrics.roc_auc:.2f})')
         plt.plot([0, 1], [0, 1], color='navy', lw=2, linestyle='--')
         plt.xlim([0.0, 1.0])
         plt.ylim([0.0, 1.05])
@@ -305,7 +305,7 @@ def plot_feature_importance(
     # Plot
     plt.figure(figsize=figsize)
     sns.barplot(x='Importance', y='Feature',
-                data=feature_imp, palette='viridis')
+                data=feature_imp, hue='Feature', palette='viridis', legend=False)
     plt.title(f'Feature Importances ({model_type} model)')
     plt.xlabel(importance_label)
     plt.tight_layout()
@@ -725,3 +725,125 @@ def plot_wordcloud(
     plt.title(title, fontsize=16, fontweight='bold', pad=20)
     plt.tight_layout()
     plt.show()
+
+
+def plot_regression_results(
+    metrics: RegressionMetrics, 
+    model_name: str = "Model"
+) -> None:
+    """Plot regression evaluation results."""
+    fig, axes = plt.subplots(2, 2, figsize=(12, 10))
+    fig.suptitle(f'{model_name} - Regression Results', fontsize=16, fontweight='bold')
+    
+    # Get metrics data
+    metrics_data = metrics.get_numeric_metrics()
+    
+    # Plot 1: Metrics bar chart
+    metric_names = list(metrics_data.keys())
+    metric_values = list(metrics_data.values())
+    
+    # Remove training time from main metrics for cleaner visualization
+    main_metrics = {k: v for k, v in metrics_data.items() if k != 'Training Time (s)'}
+    main_names = list(main_metrics.keys())
+    main_values = list(main_metrics.values())
+    
+    axes[0, 0].bar(main_names, main_values, color='skyblue', alpha=0.7)
+    axes[0, 0].set_title('Regression Metrics')
+    axes[0, 0].set_ylabel('Score')
+    axes[0, 0].tick_params(axis='x', rotation=45)
+    
+    # Add value labels on bars
+    for i, v in enumerate(main_values):
+        axes[0, 0].text(i, v + max(main_values) * 0.01, f'{v:.3f}', 
+                       ha='center', va='bottom', fontsize=10)
+    
+    # Plot 2: R² Score (most important metric)
+    r2_score = metrics_data.get('R2', 0)
+    axes[0, 1].bar(['R² Score'], [r2_score], color='lightgreen', alpha=0.7)
+    axes[0, 1].set_title('R² Score')
+    axes[0, 1].set_ylabel('Score')
+    axes[0, 1].set_ylim(0, 1)
+    axes[0, 1].text(0, r2_score + 0.02, f'{r2_score:.3f}', 
+                   ha='center', va='bottom', fontsize=12, fontweight='bold')
+    
+    # Plot 3: Error metrics comparison
+    error_metrics = ['MAE', 'MSE', 'RMSE']
+    error_values = [metrics_data.get(metric, 0) for metric in error_metrics]
+    
+    axes[1, 0].bar(error_metrics, error_values, color='lightcoral', alpha=0.7)
+    axes[1, 0].set_title('Error Metrics')
+    axes[1, 0].set_ylabel('Error Value')
+    axes[1, 0].tick_params(axis='x', rotation=45)
+    
+    # Add value labels on bars
+    for i, v in enumerate(error_values):
+        axes[1, 0].text(i, v + max(error_values) * 0.01, f'{v:.3f}', 
+                       ha='center', va='bottom', fontsize=10)
+    
+    # Plot 4: Training time (if available)
+    if 'Training Time (s)' in metrics_data:
+        training_time = metrics_data['Training Time (s)']
+        axes[1, 1].bar(['Training Time'], [training_time], color='orange', alpha=0.7)
+        axes[1, 1].set_title('Training Time')
+        axes[1, 1].set_ylabel('Seconds')
+        axes[1, 1].text(0, training_time + max(training_time, 1) * 0.01, f'{training_time:.2f}s', 
+                       ha='center', va='bottom', fontsize=12, fontweight='bold')
+    else:
+        axes[1, 1].text(0.5, 0.5, 'Training Time\nNot Available', 
+                       ha='center', va='center', fontsize=12, 
+                       transform=axes[1, 1].transAxes)
+        axes[1, 1].set_title('Training Time')
+    
+    plt.tight_layout()
+    plt.show()
+
+
+def print_regression_report(
+    metrics: Dict[str, Any], 
+    model_name: str = "Model"
+) -> None:
+    """Print regression evaluation report in a formatted table."""
+    print(f"\n{'='*60}")
+    print(f"REGRESSION EVALUATION REPORT - {model_name.upper()}")
+    print(f"{'='*60}")
+    
+    # Create a formatted table
+    print(f"{'Metric':<20} {'Value':<15} {'Interpretation':<25}")
+    print(f"{'-'*60}")
+    
+    # R² Score
+    r2 = metrics.get('R2', 0)
+    r2_interpretation = "Excellent" if r2 >= 0.9 else "Good" if r2 >= 0.7 else "Fair" if r2 >= 0.5 else "Poor"
+    print(f"{'R² Score':<20} {r2:<15.4f} {r2_interpretation:<25}")
+    
+    # MAE
+    mae = metrics.get('MAE', 0)
+    print(f"{'Mean Absolute Error':<20} {mae:<15.4f} {'Lower is better':<25}")
+    
+    # MSE
+    mse = metrics.get('MSE', 0)
+    print(f"{'Mean Squared Error':<20} {mse:<15.4f} {'Lower is better':<25}")
+    
+    # RMSE
+    rmse = metrics.get('RMSE', 0)
+    print(f"{'Root Mean Squared Error':<20} {rmse:<15.4f} {'Lower is better':<25}")
+    
+    # Explained Variance
+    if 'Explained Variance' in metrics:
+        explained_var = metrics['Explained Variance']
+        ev_interpretation = "Excellent" if explained_var >= 0.9 else "Good" if explained_var >= 0.7 else "Fair" if explained_var >= 0.5 else "Poor"
+        print(f"{'Explained Variance':<20} {explained_var:<15.4f} {ev_interpretation:<25}")
+    
+    # Training Time
+    if 'Training Time (s)' in metrics:
+        training_time = metrics['Training Time (s)']
+        print(f"{'Training Time (s)':<20} {training_time:<15.2f} {'Seconds':<25}")
+    
+    print(f"{'-'*60}")
+    print(f"Model Performance Summary:")
+    print(f"  • R² Score: {r2:.4f} ({r2_interpretation})")
+    print(f"  • Average Error (MAE): {mae:.4f}")
+    print(f"  • Root Mean Squared Error: {rmse:.4f}")
+    if 'Explained Variance' in metrics:
+        print(f"  • Explained Variance: {explained_var:.4f} ({ev_interpretation})")
+    print(f"{'='*60}")

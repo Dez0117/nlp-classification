@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List, MutableMapping, Optional, Sequence, Union
+from typing import Any, Callable, List, MutableMapping, Optional, Sequence, Union
 
 import numpy as np
 from sklearn.model_selection import StratifiedKFold
 from sklearn.base import clone
 from time import perf_counter
-from helper import evaluate_classification
-from sklearn.metrics import confusion_matrix, roc_curve, roc_auc_score
+from helper import evaluate_classification, aggregate_classification_cv_metrics
+from models import ClassificationMetrics
 import plots as p
 
 def _safe_index(data: Any, indices: Union[Sequence[int], np.ndarray]) -> Any:
@@ -30,11 +30,10 @@ def cross_validate_model(
     cv: StratifiedKFold,
     fit_params: Optional[MutableMapping[str, Any]] = None,
     preprocessor: Optional[Any] = None,
-) -> Dict[str, Any]:
+) -> ClassificationMetrics:
     """Classification cross-validation for Keras models reusing helper evaluation.
 
-    Returns mean metrics across folds with keys:
-    'ROC AUC','F1 Score','Precision','Recall','Accuracy','Training Time (s)'.
+    Returns ClassificationMetrics with mean metrics across folds and estimators.
     """
 
     fit_times: List[float] = []
@@ -90,7 +89,7 @@ def cross_validate_model(
 
         # Use helper evaluation for per-fold metrics (no plots)
         y_probs_binary = _positive_class_probabilities(y_score)
-        fold_metrics = evaluate_classification(
+        fold_metrics: ClassificationMetrics = evaluate_classification(
             y_test=y_test,
             y_pred=y_pred,
             y_probs=y_probs_binary,
@@ -98,12 +97,11 @@ def cross_validate_model(
             enable_plot=False,
         )
 
-        accs.append(float(fold_metrics.get('Accuracy', float('nan'))))
-        f1s.append(float(fold_metrics.get('F1 Score', float('nan'))))
-        precs.append(float(fold_metrics.get('Precision', float('nan'))))
-        recalls.append(float(fold_metrics.get('Recall', float('nan'))))
-        auc_value = fold_metrics.get('ROC AUC', None)
-        aucs.append(float(auc_value) if auc_value is not None else float('nan'))
+        accs.append(float(fold_metrics.accuracy))
+        f1s.append(float(fold_metrics.f1_score))
+        precs.append(float(fold_metrics.precision))
+        recalls.append(float(fold_metrics.recall))
+        aucs.append(float(fold_metrics.roc_auc) if fold_metrics.roc_auc is not None else float('nan'))
 
         estimators.append({"preprocessor": fitted_pre, "model": model})
 
@@ -114,26 +112,26 @@ def cross_validate_model(
         else:
             has_probs = False
 
-    metrics: Dict[str, Any] = {
-        'ROC AUC': float(np.nanmean(aucs)) if len(aucs) else float('nan'),
-        'F1 Score': float(np.nanmean(f1s)) if len(f1s) else float('nan'),
-        'Precision': float(np.nanmean(precs)) if len(precs) else float('nan'),
-        'Recall': float(np.nanmean(recalls)) if len(recalls) else float('nan'),
-        'Accuracy': float(np.nanmean(accs)) if len(accs) else float('nan'),
-        'Training Time (s)': float(np.nansum(fit_times)),
-    }
-    metrics['estimator'] = estimators
+    # Create final ClassificationMetrics using shared aggregator
+    final_metrics = aggregate_classification_cv_metrics(
+        accuracy=float(np.nanmean(accs)) if len(accs) else float('nan'),
+        precision=float(np.nanmean(precs)) if len(precs) else float('nan'),
+        recall=float(np.nanmean(recalls)) if len(recalls) else float('nan'),
+        f1_score_value=float(np.nanmean(f1s)) if len(f1s) else float('nan'),
+        roc_auc=float(np.nanmean(aucs)) if len(aucs) else None,
+        training_time=float(np.nansum(fit_times)),
+        name="Keras CV",
+        y_true=y_array,
+        y_pred=oof_pred,
+        y_probs=oof_probs if has_probs else None,
+    )
+    # Attach estimators list for downstream use
+    final_metrics.estimators = estimators
 
-    # Post-CV plotting only (no re-evaluation of all metrics)
-    plot_metrics: Dict[str, Any] = {
-        'Confusion Matrix': confusion_matrix(y_array, oof_pred)
-    }
-    if has_probs:
-        fpr, tpr, thresholds = roc_curve(y_array, oof_probs)
-        plot_metrics['ROC Curve'] = {'fpr': fpr, 'tpr': tpr, 'thresholds': thresholds}
-        plot_metrics['ROC AUC'] = float(roc_auc_score(y_array, oof_probs))
-    p.plot_classification_results(plot_metrics, model_name="Keras CV")
-    return metrics
+    # Plot results
+    p.plot_classification_results(final_metrics, model_name="Keras CV")
+    
+    return final_metrics
 
 
 def _labels_from_score(y_score: np.ndarray) -> np.ndarray:

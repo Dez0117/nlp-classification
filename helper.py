@@ -4,14 +4,17 @@ import time
 import matplotlib.pyplot as plt
 import pandas as pd
 import seaborn as sns
+import numpy as np
 from sklearn.pipeline import Pipeline
 from sklearn.base import BaseEstimator, clone
 from sklearn.metrics import (
-    confusion_matrix, f1_score, precision_score, recall_score, roc_auc_score, roc_curve, make_scorer
+    confusion_matrix, f1_score, precision_score, recall_score, roc_auc_score, roc_curve, make_scorer,
+    mean_absolute_error, mean_squared_error, r2_score, explained_variance_score
 )
 from sklearn.model_selection import cross_validate
 
 import plots as p
+from models import ClassificationMetrics, RocCurveData, ClassificationReportRow, BaseMetrics, RegressionMetrics, MultipleModelResults
 
 def divide_data(data: pd.DataFrame, target_column: str) -> Tuple[pd.DataFrame, pd.Series]:
     """Split data into features and target."""
@@ -20,63 +23,171 @@ def divide_data(data: pd.DataFrame, target_column: str) -> Tuple[pd.DataFrame, p
     return X, y
 
 
-def calculate_classification_metrics(
+def _calculate_classification_metrics(
     y_test: Any, y_pred: Any, y_probs: Optional[Any] = None
-) -> Dict[str, Any]:
-    """Calculate classification performance metrics."""
-    metrics = {
-        'ROC AUC': roc_auc_score(y_test, y_probs) if y_probs is not None else None,
-        'F1 Score': f1_score(y_test, y_pred, average='macro', zero_division=0),
-        'Precision': precision_score(y_test, y_pred, average='macro', zero_division=0),
-        'Recall': recall_score(y_test, y_pred, average='macro', zero_division=0),
-        'Accuracy': (y_pred == y_test).mean(),
-        'Confusion Matrix': confusion_matrix(y_test, y_pred)
-    }
+) -> ClassificationMetrics:
+    """Calculate classification performance metrics into a Pydantic model."""
+    roc_auc_value: Optional[float] = (
+        float(roc_auc_score(y_test, y_probs)) if y_probs is not None else None
+    )
+    metrics_model = ClassificationMetrics(
+        roc_auc=roc_auc_value,
+        f1_score=float(f1_score(y_test, y_pred, average='macro', zero_division=0)),
+        precision=float(precision_score(y_test, y_pred, average='macro', zero_division=0)),
+        recall=float(recall_score(y_test, y_pred, average='macro', zero_division=0)),
+        accuracy=float((y_pred == y_test).mean()),
+        confusion_matrix=confusion_matrix(y_test, y_pred),
+    )
 
-    # Additional metrics for classification report
-    metrics['Classification Report'] = {
-        'Class': ['Positive', 'Negative'],
-        'Precision': [
-            precision_score(y_test, y_pred, pos_label=1),
-            precision_score(y_test, y_pred, pos_label=0)
-        ],
-        'Recall': [
-            recall_score(y_test, y_pred, pos_label=1),
-            recall_score(y_test, y_pred, pos_label=0)
-        ]
-    }
+    # Classification report rows
+    class_rows: List[ClassificationReportRow] = [
+        ClassificationReportRow(
+            class_label='Positive',
+            precision=float(precision_score(y_test, y_pred, pos_label=1, zero_division=0)),
+            recall=float(recall_score(y_test, y_pred, pos_label=1, zero_division=0)),
+        ),
+        ClassificationReportRow(
+            class_label='Negative',
+            precision=float(precision_score(y_test, y_pred, pos_label=0, zero_division=0)),
+            recall=float(recall_score(y_test, y_pred, pos_label=0, zero_division=0)),
+        ),
+    ]
+    metrics_model.classification_report = class_rows
 
     if y_probs is not None:
         fpr, tpr, thresholds = roc_curve(y_test, y_probs)
-        metrics['ROC Curve'] = {
-            'fpr': fpr,
-            'tpr': tpr,
-            'thresholds': thresholds
-        }
+        metrics_model.roc_curve = RocCurveData(fpr=fpr, tpr=tpr, thresholds=thresholds)
+
+    return metrics_model
+
+
+def evaluate_classification(
+    y_test: Any,
+    y_pred: Any,
+    y_probs: Optional[Any] = None,
+    model_name: str = "Model",
+    enable_plot: bool = True
+) -> ClassificationMetrics:
+    """Evaluate performance and optionally plot/print using the Pydantic model."""
+    metrics_model = _calculate_classification_metrics(y_test, y_pred, y_probs)
+
+    if enable_plot:
+        p.plot_classification_results(metrics_model, model_name)
+        p.print_classification_report(metrics_model.to_report_dict(), model_name)
+
+    return metrics_model
+
+
+def _calculate_regression_metrics(y_test: Any, y_pred: Any) -> RegressionMetrics:
+    """Calculate regression performance metrics into a Pydantic model."""
+    mae_value = float(mean_absolute_error(y_test, y_pred))
+    mse_value = float(mean_squared_error(y_test, y_pred))
+    rmse_value = float(mse_value ** 0.5)
+    r2_value = float(r2_score(y_test, y_pred))
+    explained_variance_value = float(explained_variance_score(y_test, y_pred))
+    
+    metrics_model = RegressionMetrics(
+        mae=mae_value,
+        mse=mse_value,
+        rmse=rmse_value,
+        r2=r2_value,
+        explained_variance=explained_variance_value,
+    )
+    
+    return metrics_model
+
+
+def evaluate_regression(
+    y_test: Any,
+    y_pred: Any,
+    model_name: str = "Model",
+    enable_plot: bool = True
+) -> RegressionMetrics:
+    """Evaluate regression performance and optionally plot/print using the Pydantic model."""
+    metrics_model = _calculate_regression_metrics(y_test, y_pred)
+
+    if enable_plot:
+        p.plot_regression_results(metrics_model, model_name)
+        p.print_regression_report(metrics_model.get_numeric_metrics(), model_name)
+
+    return metrics_model
+
+
+def aggregate_regression_cv_metrics(
+    *,
+    mae: Optional[float] = None,
+    mse: Optional[float] = None,
+    rmse: Optional[float] = None,
+    r2: Optional[float] = None,
+    explained_variance: Optional[float] = None,
+    training_time: Optional[float] = None,
+    name: Optional[str] = None,
+) -> RegressionMetrics:
+    """Build a RegressionMetrics object from CV summaries, computing RMSE if needed."""
+    computed_rmse = rmse
+    if computed_rmse is None and mse is not None:
+        try:
+            computed_rmse = float(mse ** 0.5)
+        except Exception:
+            computed_rmse = None
+
+    metrics = RegressionMetrics(
+        mae=float(mae) if mae is not None else float('nan'),
+        mse=float(mse) if mse is not None else float('nan'),
+        rmse=float(computed_rmse) if computed_rmse is not None else float('nan'),
+        r2=float(r2) if r2 is not None else float('nan'),
+        explained_variance=float(explained_variance) if explained_variance is not None else float('nan'),
+        training_time=float(training_time) if training_time is not None else None,
+        name=name,
+    )
 
     return metrics
 
 
-def evaluate_classification(
-    y_test: Any, 
-    y_pred: Any, 
-    y_probs: Optional[Any] = None, 
-    model_name: str = "Model", 
-    enable_plot: bool = True
-) -> Dict[str, Any]:
-    """Evaluate classification performance with metrics and visualizations."""
-    # Calculate all metrics
-    metrics = calculate_classification_metrics(y_test, y_pred, y_probs)
+def aggregate_classification_cv_metrics(
+    *,
+    accuracy: Optional[float] = None,
+    precision: Optional[float] = None,
+    recall: Optional[float] = None,
+    f1_score_value: Optional[float] = None,
+    roc_auc: Optional[float] = None,
+    training_time: Optional[float] = None,
+    name: Optional[str] = None,
+    y_true: Optional[Union[np.ndarray, Any]] = None,
+    y_pred: Optional[Union[np.ndarray, Any]] = None,
+    y_probs: Optional[Union[np.ndarray, Any]] = None,
+) -> ClassificationMetrics:
+    """Build a ClassificationMetrics object from CV summaries and optional OOF data."""
+    cm = None
+    roc_curve_data = None
 
-    if enable_plot:
-        # Generate plots
-        p.plot_classification_results(metrics, model_name)
+    if y_true is not None and y_pred is not None:
+        cm = confusion_matrix(y_true, y_pred)
 
-        # Print detailed report
-        p.print_classification_report(metrics, model_name)
+    if y_true is not None and y_probs is not None:
+        fpr, tpr, thresholds = roc_curve(y_true, y_probs)
+        roc_curve_data = RocCurveData(fpr=fpr, tpr=tpr, thresholds=thresholds)
+        if roc_auc is None:
+            try:
+                roc_auc = float(roc_auc_score(y_true, y_probs))
+            except Exception:
+                roc_auc = None
 
-    # Return metrics dictionary (excluding plot data for cleaner output)
-    return {k: v for k, v in metrics.items() if k not in ['Confusion Matrix', 'ROC Curve', 'Classification Report']}
+    metrics = ClassificationMetrics(
+        roc_auc=float(roc_auc) if roc_auc is not None else None,
+        f1_score=float(f1_score_value) if f1_score_value is not None else float('nan'),
+        precision=float(precision) if precision is not None else float('nan'),
+        recall=float(recall) if recall is not None else float('nan'),
+        accuracy=float(accuracy) if accuracy is not None else float('nan'),
+        confusion_matrix=cm,
+        training_time=float(training_time) if training_time is not None else None,
+        name=name,
+    )
+
+    if roc_curve_data is not None:
+        metrics.roc_curve = roc_curve_data
+
+    return metrics
 
 
 def _set_model_random_state(model: BaseEstimator, seed: Optional[int]) -> None:
@@ -88,12 +199,25 @@ def _set_model_random_state(model: BaseEstimator, seed: Optional[int]) -> None:
             model.set_params(seed=seed)
 
 
-def _plot_metrics_heatmap(
-    metrics_df: pd.DataFrame, 
+def plot_metrics_heatmap(
+    metrics: List[BaseMetrics], 
     title: str = 'Model Evaluation Metrics Comparison',
     figsize: Tuple[int, int] = (8, 4)
 ) -> None:
-    """Plot heatmap of model metrics with per-column color scaling."""
+    """Plot heatmap of model metrics with per-column color scaling.
+    
+    Args:
+        metrics: List of BaseMetrics objects
+        title: Title for the plot
+        figsize: Figure size tuple
+    """
+    # Convert BaseMetrics list to DataFrame
+    rows: Dict[str, Dict[str, float]] = {}
+    for i, m in enumerate(metrics):
+        row_name = m.name if getattr(m, 'name', None) else f'Model {i+1}'
+        rows[row_name] = m.get_numeric_metrics()
+    metrics_df = pd.DataFrame.from_dict(rows, orient='index')
+    
     plt.figure(figsize=figsize)
     
     # Normalize each column (metric) to 0-1 scale for color mapping
@@ -121,17 +245,64 @@ def _evaluate_multiple_models(
     **kwargs
 ) -> pd.DataFrame:
     """Generic function to evaluate multiple models and return metrics DataFrame."""
-    all_metrics = {}
+    all_metrics: Dict[str, Dict[str, Any]] = {}
+    metrics_objects: List[BaseMetrics] = []
     
     for model_name, model in models:
         # Work with model copy to avoid modifying original models
         current_model = clone(model)
-        all_metrics[model_name] = evaluation_func(current_model, model_name, *args, **kwargs)
+        eval_result = evaluation_func(current_model, model_name, *args, **kwargs)
+        
+        # Handle different return types
+        if isinstance(eval_result, BaseMetrics):
+            eval_result.name = model_name
+            metrics_objects.append(eval_result)
+            all_metrics[model_name] = eval_result.get_numeric_metrics()
+        else:
+            # Convert dict to GenericMetrics for plotting
+            from models import GenericMetrics
+            generic_metrics = GenericMetrics(values=eval_result, name=model_name)
+            metrics_objects.append(generic_metrics)
+            all_metrics[model_name] = eval_result
     
-    # Convert metrics to DataFrame
+    # Plot using BaseMetrics objects
+    plot_metrics_heatmap(metrics_objects)
+    
+    # Convert metrics to DataFrame for return
     metrics_df = pd.DataFrame.from_dict(all_metrics, orient='index')
-    _plot_metrics_heatmap(metrics_df)
     return metrics_df
+
+
+def _evaluate_multiple_models_pydantic(
+    models: List[Tuple[str, BaseEstimator]], 
+    evaluation_func: Callable,
+    task_type: str,
+    *args,
+    **kwargs
+) -> MultipleModelResults:
+    """Generic function to evaluate multiple models and return Pydantic model."""
+    metrics_objects: List[BaseMetrics] = []
+    
+    for model_name, model in models:
+        # Work with model copy to avoid modifying original models
+        current_model = clone(model)
+        eval_result = evaluation_func(current_model, model_name, *args, **kwargs)
+        
+        # Handle different return types
+        if isinstance(eval_result, BaseMetrics):
+            eval_result.name = model_name
+            metrics_objects.append(eval_result)
+        else:
+            # Convert dict to GenericMetrics for plotting
+            from models import GenericMetrics
+            generic_metrics = GenericMetrics(values=eval_result, name=model_name)
+            metrics_objects.append(generic_metrics)
+    
+    # Plot using BaseMetrics objects
+    plot_metrics_heatmap(metrics_objects)
+    
+    # Return Pydantic model
+    return MultipleModelResults(results=metrics_objects, task_type=task_type)
 
 
 def train_evaluate_model(
@@ -154,15 +325,14 @@ def train_evaluate_model(
     y_probs = model.predict_proba(X_test)[:, 1]  # For ROC curve
 
     # Evaluate
-    metrics = evaluate_classification(
+    metrics_model = evaluate_classification(
         y_test=y_test,
         y_pred=y_pred,
         y_probs=y_probs,
         model_name=model_name,
         enable_plot=False
     )
-
-    return metrics
+    return metrics_model.to_compact_dict()
 
 
 def train_evaluate_model_cv(
@@ -174,9 +344,10 @@ def train_evaluate_model_cv(
     cv: int = 5, 
     seed: Optional[int] = None,
     feature_names: Optional[List[str]] = None,
-    plot_feature_importance: bool = True
-) -> Dict[str, Any]:
-    """Train and evaluate a model using cross-validation."""
+    plot_feature_importance: bool = True,
+    task_type: str = "classification"
+) -> BaseMetrics:
+    """Train and evaluate a model using cross-validation for both classification and regression."""
     _set_model_random_state(model, seed)
 
     # Create or extend pipeline with preprocessor and model
@@ -195,14 +366,24 @@ def train_evaluate_model_cv(
         # No preprocessor, just use the model
         pipeline = model
 
-    # Scoring metrics for cross-validation (using macro averaging with zero_division=0)
-    scoring = {
-        'accuracy': 'accuracy',
-        'precision': make_scorer(precision_score, average='macro', zero_division=0),
-        'recall': make_scorer(recall_score, average='macro', zero_division=0),
-        'f1': make_scorer(f1_score, average='macro', zero_division=0),
-        'roc_auc': 'roc_auc'
-    }
+    # Define scoring metrics based on task type
+    if task_type == "classification":
+        scoring = {
+            'accuracy': 'accuracy',
+            'precision': make_scorer(precision_score, average='macro', zero_division=0),
+            'recall': make_scorer(recall_score, average='macro', zero_division=0),
+            'f1': make_scorer(f1_score, average='macro', zero_division=0),
+            'roc_auc': 'roc_auc'
+        }
+    elif task_type == "regression":
+        scoring = {
+            'mae': 'neg_mean_absolute_error',
+            'mse': 'neg_mean_squared_error',
+            'r2': 'r2',
+            'explained_variance': 'explained_variance'
+        }
+    else:
+        raise ValueError(f"Unsupported task_type: {task_type}. Must be 'classification' or 'regression'")
 
     # Measure training time and perform cross-validation
     start_time = time.time()
@@ -217,22 +398,35 @@ def train_evaluate_model_cv(
     end_time = time.time()
     training_time = end_time - start_time
 
-    metrics = {
-        'ROC AUC': cv_results['test_roc_auc'].mean(),
-        'F1 Score': cv_results['test_f1'].mean(),
-        'Precision': cv_results['test_precision'].mean(),
-        'Recall': cv_results['test_recall'].mean(),
-        'Accuracy': cv_results['test_accuracy'].mean(),
-        'Training Time (s)': training_time,
-    }
-
-    p.plot_classification_results(metrics, model_name)
+    # Create metrics object based on task type
+    if task_type == "classification":
+        cv_metrics = aggregate_classification_cv_metrics(
+            accuracy=float(cv_results['test_accuracy'].mean()),
+            precision=float(cv_results['test_precision'].mean()),
+            recall=float(cv_results['test_recall'].mean()),
+            f1_score_value=float(cv_results['test_f1'].mean()),
+            roc_auc=float(cv_results['test_roc_auc'].mean()),
+            training_time=float(training_time),
+            name=model_name,
+        )
+        p.plot_classification_results(cv_metrics, model_name)
+        
+    elif task_type == "regression":
+        cv_metrics = aggregate_regression_cv_metrics(
+            mae=float(-cv_results['test_mae'].mean()),
+            mse=float(-cv_results['test_mse'].mean()),
+            r2=float(cv_results['test_r2'].mean()),
+            explained_variance=float(cv_results['test_explained_variance'].mean()),
+            training_time=float(training_time),
+            name=model_name,
+        )
+        p.plot_regression_results(cv_metrics, model_name)
 
     # Plot feature importance if requested and model supports it
     if plot_feature_importance:
         _plot_feature_importance_cv(pipeline, model_name, feature_names, X, y)
 
-    return metrics
+    return cv_metrics
 
 
 def _plot_feature_importance_cv(
@@ -366,15 +560,19 @@ def train_evaluate_models_cv(
     cv: int = 5, 
     seed: Optional[int] = None,
     feature_names: Optional[List[str]] = None,
-    plot_feature_importance: bool = True
-) -> pd.DataFrame:
-    """Train and evaluate multiple models using cross-validation."""
+    plot_feature_importance: bool = True,
+    task_type: str = "classification"
+) -> MultipleModelResults:
+    """Train and evaluate multiple models using cross-validation for both classification and regression."""
     # Need to handle preprocessor cloning separately for CV
-    def _cv_evaluation_wrapper(model: BaseEstimator, model_name: str) -> Dict[str, Any]:
+    def _cv_evaluation_wrapper(model: BaseEstimator, model_name: str) -> BaseMetrics:
         current_preprocessor = clone(preprocessor) if preprocessor is not None else None
-        return train_evaluate_model_cv(model, model_name, X, y, current_preprocessor, cv, seed, feature_names, plot_feature_importance)
+        return train_evaluate_model_cv(
+            model, model_name, X, y, current_preprocessor, cv, seed, 
+            feature_names, plot_feature_importance, task_type
+        )
     
-    return _evaluate_multiple_models(models, _cv_evaluation_wrapper)
+    return _evaluate_multiple_models_pydantic(models, _cv_evaluation_wrapper, task_type)
 
 
 def train_evaluate_models(
