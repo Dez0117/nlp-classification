@@ -1,0 +1,10 @@
+{
+  "model": "glove-wiki-gigaword-100_avg_logreg",
+  "accuracy": 0.84,
+  "precision": 0.825,
+  "recall": 0.8204419889502762,
+  "f1": 0.8227146814404431,
+  "roc_auc": 0.9092686495622999,
+  "train_seconds": 0.03760249999999843,
+  "vector_size": 100
+}

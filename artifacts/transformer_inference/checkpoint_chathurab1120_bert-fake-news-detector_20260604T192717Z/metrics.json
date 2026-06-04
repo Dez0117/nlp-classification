@@ -1,0 +1,28 @@
+{
+  "mode": "checkpoint",
+  "model_name": "chathurab1120/bert-fake-news-detector",
+  "run_name": "checkpoint_chathurab1120_bert-fake-news-detector_20260604T192717Z",
+  "run_started_at_utc": "2026-06-04T19:27:17.772310+00:00",
+  "dataset_path": "data\\WELFake_Dataset.csv",
+  "sample_size": 200,
+  "max_length": 256,
+  "batch_size": 8,
+  "seed": 42,
+  "processed_data": true,
+  "candidate_labels": null,
+  "hypothesis_template": null,
+  "device": "cpu",
+  "accuracy": 1.0,
+  "precision": 1.0,
+  "recall": 1.0,
+  "f1": 1.0,
+  "roc_auc": 1.0,
+  "eval_rows": 40,
+  "run_finished_at_utc": "2026-06-04T19:27:34.471856+00:00",
+  "model_labels": {
+    "0": "Real",
+    "1": "Fake"
+  },
+  "fake_label_id": 1,
+  "note": "This is an external fine-tuned checkpoint used for inference only. If it was trained on WELFake or a related corpus, its score should not be treated as a fully independent project benchmark."
+}

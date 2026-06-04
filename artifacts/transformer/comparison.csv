@@ -1,0 +1,2 @@
+model_name,run_name,sample_size,max_length,epochs,batch_size,status,run_started_at_utc,artifact_dir
+distilbert-base-uncased,distilbert-base-uncased_20260604T184016Z,1000,256,1.0,4,dry-run,2026-06-04T18:40:16.936891+00:00,artifacts\transformer\distilbert-base-uncased_20260604T184016Z

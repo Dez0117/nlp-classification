@@ -1,0 +1,27 @@
+{
+  "mode": "zero-shot",
+  "model_name": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+  "run_name": "zero-shot_MoritzLaurer_DeBERTa-v3-base-mnli-fever-anli_20260604T192717Z",
+  "run_started_at_utc": "2026-06-04T19:27:17.770204+00:00",
+  "dataset_path": "data\\WELFake_Dataset.csv",
+  "sample_size": 100,
+  "max_length": 256,
+  "batch_size": 1,
+  "seed": 42,
+  "processed_data": true,
+  "candidate_labels": [
+    "real news",
+    "fake news"
+  ],
+  "hypothesis_template": "This news article is {}.",
+  "device": "cpu",
+  "accuracy": 0.55,
+  "precision": 0.0,
+  "recall": 0.0,
+  "f1": 0.0,
+  "roc_auc": 0.7373737373737372,
+  "eval_rows": 20,
+  "run_finished_at_utc": "2026-06-04T19:27:51.603218+00:00",
+  "fake_label_index": 1,
+  "note": "This is a zero-shot NLI-style classifier. It is useful as an external reference point, but not as a directly comparable in-project trained fake-news detector."
+}

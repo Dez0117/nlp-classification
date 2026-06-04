@@ -1,0 +1,2 @@
+model,accuracy,precision,recall,f1,roc_auc,train_seconds,vector_size
+glove-wiki-gigaword-100_avg_logreg,0.84,0.825,0.8204419889502762,0.8227146814404431,0.9092686495622999,0.03760249999999843,100

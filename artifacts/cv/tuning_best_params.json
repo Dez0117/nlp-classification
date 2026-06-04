@@ -1,0 +1,10 @@
+{
+  "classifier__C": 6.541210527692731,
+  "vectorizer__max_df": 0.95,
+  "vectorizer__min_df": 10,
+  "vectorizer__ngram_range": [
+    1,
+    2
+  ],
+  "vectorizer__sublinear_tf": true
+}
