@@ -1,19 +1,19 @@
 # Fake News Classification on WELFake
 
-Бинарная классификация новостей на `fake` / `real` по датасету WELFake.
+Здесь я решаю задачу бинарной классификации новостей на `fake` / `real` на датасете WELFake.
 
-Проект собран как последовательность шагов:
+Проект собран как обычная учебная цепочка:
 
 1. [EDA.ipynb](./EDA.ipynb)
 2. [baseline.ipynb](./baseline.ipynb)
 3. [improvements.ipynb](./improvements.ipynb)
 4. [hyperparam_tuning.ipynb](./hyperparam_tuning.ipynb)
 
-Подробные объяснения и графики оставлены в ноутбуках. В README только итоговая структура, основные результаты и команды для воспроизводимости.
+Подробные графики и промежуточные выводы оставлены в ноутбуках. Здесь я держу только структуру проекта, основные результаты и команды для запуска.
 
-## Постановка задачи
+## Задача
 
-- Цель: по тексту новости определить, относится ли она к `fake news`.
+- Нужно по тексту новости определить, относится ли она к `fake news`.
 - Target: `label`
 - `1` = fake
 - `0` = real
@@ -22,26 +22,26 @@
 ## Датасет
 
 - Источник: [WELFake Dataset on Kaggle](https://www.kaggle.com/datasets/saurabhshahane/fake-news-classification)
-- В коде используется автоматическая загрузка CSV через зеркало Zenodo, если файла нет локально
-- Базовый путь: `data/WELFake_Dataset.csv`
+- Если локального CSV нет, код скачивает его через зеркало Zenodo
+- Основной путь: `data/WELFake_Dataset.csv`
 
 ## Структура
 
-- [EDA.ipynb](./EDA.ipynb): разведочный анализ сырого корпуса
-- [baseline.ipynb](./baseline.ipynb): честный raw baseline на простых классических моделях
-- [improvements.ipynb](./improvements.ipynb): очистка данных, ablation и расширенный пул классических моделей
-- [hyperparam_tuning.ipynb](./hyperparam_tuning.ipynb): tuning одной классической ветки
+- [EDA.ipynb](./EDA.ipynb): разбор сырого корпуса
+- [baseline.ipynb](./baseline.ipynb): простая отправная точка без финальной очистки
+- [improvements.ipynb](./improvements.ipynb): очистка данных, ablation и сравнение более сильных классических моделей
+- [hyperparam_tuning.ipynb](./hyperparam_tuning.ipynb): настройка лучшей классической модели
 - [welfake_utils.py](./welfake_utils.py): загрузка датасета, сборка `content`, базовые утилиты
-- [text_experiments.py](./text_experiments.py): CV-оценка, извлечение top-features, tuning search
-- [run_glove_model.py](./run_glove_model.py): отдельный сценарий с усредненными GloVe-эмбеддингами
-- [run_transformer_model.py](./run_transformer_model.py): универсальный CLI для BERT / RoBERTa / DeBERTa / DistilBERT и optional Longformer
+- [text_experiments.py](./text_experiments.py): CV-оценка, top-features, tuning search
+- [run_glove_model.py](./run_glove_model.py): отдельный запуск с усредненными GloVe-эмбеддингами
+- [run_transformer_model.py](./run_transformer_model.py): CLI для BERT / RoBERTa / DeBERTa / DistilBERT и optional Longformer
 - [run_transformer_inference.py](./run_transformer_inference.py): inference-only сценарий для внешних fine-tuned checkpoint-ов и zero-shot моделей
-- [compare_transformers.py](./compare_transformers.py): сборка общей таблицы по `artifacts/transformer/*/metrics.json`
+- [compare_transformers.py](./compare_transformers.py): сбор результатов по transformer artifacts
 - [requirements.txt](./requirements.txt): зависимости проекта
-- [Makefile](./Makefile): короткие команды для запуска основных шагов
-- [FINAL_CHECKLIST.md](./FINAL_CHECKLIST.md): финальная проверка проекта
+- [Makefile](./Makefile): короткие команды для основных запусков
+- [FINAL_CHECKLIST.md](./FINAL_CHECKLIST.md): финальная самопроверка проекта
 
-## запуск
+## Запуск
 
 Установка зависимостей:
 
@@ -49,7 +49,7 @@
 python -m pip install -r requirements.txt
 ```
 
-По шагам:
+Основные команды:
 
 ```bash
 jupyter nbconvert --to notebook --execute --inplace EDA.ipynb
@@ -63,39 +63,39 @@ python run_transformer_inference.py --mode zero-shot --model-name MoritzLaurer/D
 python compare_transformers.py --artifacts-dir artifacts/transformer --output-path artifacts/transformer/comparison.csv
 ```
 
-То же самое есть в [Makefile](./Makefile).
+Те же команды есть в [Makefile](./Makefile).
 
-## параметры
+## Reproducibility
 
 - Random seed: `42`
 - Основные метрики: `F1`, `ROC-AUC`, `accuracy`, `precision`, `recall`
 - Основная схема оценки для classical NLP: `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)`
-- Ноутбуки сейчас исполнены и сохранены с outputs
-- Для быстрых ноутбучных экспериментов используется `sample_size=12000`
-- EDA использует `sample_size=20000`
-- Transformer dry-run, который реально сохранен в артефактах, использует `sample_size=1000`, `max_length=256`, `batch_size=4`
+- Ноутбуки сейчас сохранены с outputs
+- Для быстрых ноутбучных запусков используется `sample_size=12000`
+- В EDA используется `sample_size=20000`
+- Сохраненный transformer dry-run использует `sample_size=1000`, `max_length=256`, `batch_size=4`
 
 Версии Python:
 
 - `python` в shell: `3.8.8`
-- локальный Jupyter kernel, через который исполнялись ноутбуки: `3.12.2`
+- Jupyter kernel, через который исполнялись ноутбуки: `3.12.2`
 
-Для чистого воспроизводимого окружения лучше использовать один свежий Python `3.10+` и заново поставить зависимости из `requirements.txt`.
+Чтобы не ловить расхождения по окружению, лучше собирать один свежий Python `3.10+` и ставить зависимости заново из `requirements.txt`.
 
-## EDA выводы
+## Что показал EDA
 
 Источник: [EDA.ipynb](./EDA.ipynb)
 
-- Пропуски в `title` и `text` есть, но их доля небольшая; простое `fillna("")` выглядит достаточным.
-- Классы на сэмпле близки к балансу, поэтому `StratifiedKFold` подходит естественно.
-- Коротких текстов `<10` слов немного; этот фильтр выглядит как аккуратное удаление шумных объектов, а не как агрессивная чистка.
-- Exact duplicates по `content` есть, поэтому их лучше убирать до финальных сравнений.
-- Есть и кандидаты в near-duplicates, то есть часть корпуса может содержать переупаковки близких новостей.
-- Длина текста сама по себе дает только умеренный сигнал; основной источник качества, скорее всего, лексический.
-- По униграммам, биграммам и log-frequency ratio классы различаются заметно, поэтому `TF-IDF` и n-grams здесь оправданы.
-- Тексты длинные, так что transformer-модели имеют смысл как отдельная contextual baseline / comparison branch.
+- Пропуски в `title` и `text` есть, но их немного, так что `fillna("")` здесь достаточно.
+- Классы на сэмпле близки к балансу, поэтому `StratifiedKFold` выглядит естественным выбором.
+- Текстов короче `10` слов мало, так что этот фильтр скорее убирает шум, чем сильно перекраивает выборку.
+- Exact duplicates по `content` есть, поэтому перед финальными сравнениями их лучше убирать.
+- Есть и near-duplicates, то есть часть новостей в корпусе очень похожа по содержанию.
+- Одна только длина текста дает слабый или умеренный сигнал, основная разница между классами скорее лексическая.
+- По униграммам, биграммам и log-frequency ratio видно, что `TF-IDF` и n-grams здесь действительно имеют смысл.
+- Тексты часто длинные, поэтому transformer-модели здесь интересны как отдельная ветка сравнения.
 
-## Результаты бейзлайна
+## Baseline
 
 Источник: [baseline.ipynb](./baseline.ipynb), артефакт [artifacts/cv/baseline_cv.csv](./artifacts/cv/baseline_cv.csv)
 
@@ -113,13 +113,13 @@ python compare_transformers.py --artifacts-dir artifacts/transformer --output-pa
 | `hashing_logreg` | 0.9039 | 0.9641 | 0.8997 | 0.8910 | 0.9172 |
 | `dummy_most_frequent` | 0.6794 | 0.5000 | 0.5144 | 0.5144 | 1.0000 |
 
-Что из этого важно:
+Что тут важно:
 
-- даже raw baseline сильно лучше `DummyClassifier`
-- простой мешок слов уже очень силен на этой задаче
-- baseline нужен именно как нижняя граница для следующих шагов, а не как финальная версия решения
+- даже raw baseline заметно лучше `DummyClassifier`
+- мешок слов уже очень хорошо работает на этой задаче
+- baseline нужен именно как нормальная точка отсчета для следующих шагов
 
-## Улучшения
+## Improvements
 
 Источник: [improvements.ipynb](./improvements.ipynb)
 
@@ -147,17 +147,17 @@ python compare_transformers.py --artifacts-dir artifacts/transformer --output-pa
 | `control_tfidf_logreg` | none | 0.9190 | 0.9739 | +0.0000 |
 | `tfidf_bigrams_logreg` | `ngram_range=(1,2)` alone | 0.9116 | 0.9706 | -0.0074 |
 
-Что помогло по текущему прогону:
+Что помогло:
 
-- processed dataset сам по себе помогает сделать сравнение честнее
-- у `TF-IDF` полезно сочетание `stop_words`, `min_df/max_df`, `sublinear_tf`
+- сама обработанная выборка делает сравнение аккуратнее
+- у `TF-IDF` хорошо сработала комбинация `stop_words`, `min_df/max_df`, `sublinear_tf`
 - `class_weight=balanced` дал небольшой, но реальный прирост
 
-Что не выглядело убедительно:
+Что не помогло:
 
-- голые биграммы без остальных ограничений оказались слабее control
+- одни только биграммы без остальных ограничений оказались слабее control
 
-Сравнение пулов классических моделей на одной strong TF-IDF конфигурации:
+Сравнение классических моделей на одной strong TF-IDF конфигурации:
 
 | Model | F1 | ROC-AUC | Accuracy | Delta F1 vs control |
 |---|---:|---:|---:|---:|
@@ -168,11 +168,11 @@ python compare_transformers.py --artifacts-dir artifacts/transformer --output-pa
 | `logreg_strong_tfidf` | 0.9318 | 0.9826 | 0.9313 | +0.0128 |
 | `complement_nb_strong_tfidf` | 0.8769 | 0.9481 | 0.8764 | -0.0422 |
 
-Итог по improvements:
+Вывод по этому шагу:
 
-- прогресс относительно baseline есть и он не сводится к “просто другой модели”
-- заметная часть улучшения приходит из более сильной TF-IDF-конфигурации
-- среди untuned classical моделей сильнее всего выглядят `SGDClassifier(loss="hinge")` и `LinearSVC`
+- улучшение относительно baseline есть, и оно не сводится к замене одной модели на другую
+- заметная часть прироста пришла из более сильной TF-IDF настройки
+- среди untuned classical моделей лучше всего выглядят `SGDClassifier(loss="hinge")` и `LinearSVC`
 
 ## Hyperparameter Tuning
 
@@ -184,7 +184,7 @@ python compare_transformers.py --artifacts-dir artifacts/transformer --output-pa
 - [artifacts/cv/tuning_best_params.json](./artifacts/cv/tuning_best_params.json)
 - [artifacts/cv/tuned_cv.csv](./artifacts/cv/tuned_cv.csv)
 
-Сейчас материализован именно tuning ветки `TF-IDF + LinearSVC`.
+Здесь я донастраивал только `TF-IDF + LinearSVC`.
 
 Лучшие параметры:
 
@@ -200,17 +200,18 @@ python compare_transformers.py --artifacts-dir artifacts/transformer --output-pa
 |---|---:|---:|---:|
 | tuned `TF-IDF + LinearSVC` | 0.9532 | 0.9912 | 0.9578 |
 
-Важно:
+Что важно не потерять:
 
-- на текущем `improvements.ipynb` untuned `SGD hinge` и `LinearSVC` идут очень близко
-- tuning пока выполнен только для ветки `LinearSVC`
-- отдельный следующий шаг, который еще не сделан, это аналогичный tuning для `SGD hinge`
+- в `improvements.ipynb` untuned `SGD hinge` и `LinearSVC` идут почти вровень
+- tuning пока сделан только для `LinearSVC`
+- отдельным следующим шагом можно так же проверить tuning для `SGD hinge`
 
 ## Transformer Experiments
 
 Код:
 
 - [run_transformer_model.py](./run_transformer_model.py)
+- [run_transformer_inference.py](./run_transformer_inference.py)
 - [compare_transformers.py](./compare_transformers.py)
 
 Поддерживаемые модели одним и тем же CLI:
@@ -222,9 +223,9 @@ python compare_transformers.py --artifacts-dir artifacts/transformer --output-pa
 - `microsoft/deberta-v3-base`
 - `allenai/longformer-base-4096` как optional long-text experiment
 
-Что реально сохранено сейчас:
+Что реально сохранено:
 
-- успешный dry-run для DistilBERT:
+- dry-run для DistilBERT:
   [artifacts/transformer/distilbert-base-uncased_20260604T184016Z/dry_run_summary.json](./artifacts/transformer/distilbert-base-uncased_20260604T184016Z/dry_run_summary.json)
 - внешний fine-tuned checkpoint на WELFake:
   [artifacts/transformer_inference/checkpoint_chathurab1120_bert-fake-news-detector_20260604T192717Z/metrics.json](./artifacts/transformer_inference/checkpoint_chathurab1120_bert-fake-news-detector_20260604T192717Z/metrics.json)
@@ -235,24 +236,24 @@ python compare_transformers.py --artifacts-dir artifacts/transformer --output-pa
 
 - загрузка данных, токенизация и сбор batch проверены
 - полноценный fine-tuning в этом окружении не запускался, потому что нет GPU
-- скрипт в train-режиме честно завершает работу с понятным сообщением, если CUDA недоступна
-- отдельный inference-only сценарий уже проверен на CPU без дообучения
+- train-режим скрипта честно останавливается с понятным сообщением, если CUDA недоступна
+- inference-only сценарий уже проверен на CPU без дообучения
 
 Быстрый ориентир по внешним моделям:
 
 - `chathurab1120/bert-fake-news-detector`: `accuracy=1.00`, `F1=1.00`, `ROC-AUC=1.00` на `40` eval-объектах из `sample_size=200`
 - `MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli` в zero-shot режиме: `accuracy=0.55`, `F1=0.00`, `ROC-AUC=0.7374` на `20` eval-объектах из `sample_size=100`
 
-Как это читать:
+Как это стоит читать:
 
 - первый результат нельзя считать независимым финальным benchmark, потому что checkpoint уже обучен на WELFake
-- zero-shot здесь полезен скорее как sanity check и внешний ориентир, а не как конкурент tuned classical модели
+- zero-shot здесь полезен скорее как внешний ориентир и sanity check, а не как конкурент tuned classical модели
 
-Почему эта ветка нужна:
+Почему эта ветка вообще нужна:
 
-- в отличие от `BoW` / `TF-IDF`, BERT-like модели используют contextual embeddings
-- для длинных новостей это потенциально важно, потому что смысл зависит не только от отдельных токенов, но и от контекста
-- обратная сторона: обычные BERT-like модели режут текст по `max_length`, поэтому выбор `max_length` и optional `Longformer` здесь действительно часть эксперимента, а не просто техническая настройка
+- в отличие от `BoW` / `TF-IDF`, BERT-like модели дают contextual embeddings
+- для длинных новостей это может быть полезно, потому что смысл зависит не только от отдельных токенов
+- обратная сторона в том, что обычные BERT-like модели режут текст по `max_length`, поэтому длина входа здесь действительно часть эксперимента
 
 ## Additional Neural Baseline: GloVe
 
@@ -262,11 +263,11 @@ python compare_transformers.py --artifacts-dir artifacts/transformer --output-pa
 |---|---:|---:|---:|
 | `glove-wiki-gigaword-100_avg_logreg` | 0.8227 | 0.9093 | 0.8400 |
 
-Это заметно слабее лучших classical TF-IDF моделей. Артефакт сохранился от отдельного быстрого запуска; в самом `metrics.json` не записан `sample_size`, так что этот результат стоит читать как дополнительный ориентир, а не как идеально оформленный финальный benchmark.
+Этот результат заметно слабее лучших classical TF-IDF моделей. Артефакт остался от отдельного быстрого запуска; в самом `metrics.json` не записан `sample_size`, поэтому его лучше читать как дополнительный ориентир, а не как идеально оформленный финальный benchmark.
 
 ## Final Comparison
 
-Таблица ниже собирает вместе основные реально сохраненные результаты:
+Ниже собраны основные реально сохраненные результаты:
 
 | Stage | Model / Branch | F1 | ROC-AUC | Accuracy | Status |
 |---|---|---:|---:|---:|---|
@@ -280,9 +281,9 @@ python compare_transformers.py --artifacts-dir artifacts/transformer --output-pa
 
 ## Limitations
 
-- Transformer fine-tuning в текущем окружении не материализован в метрики, потому что нет GPU.
-- Ветка tuning сейчас оформлена только для `LinearSVC`; `SGD hinge` стоит проверить отдельно.
-- GloVe-артефакт сохранен корректно по метрикам, но без полного run-config в самом `metrics.json`.
+- Transformer fine-tuning в текущем окружении не доведен до метрик, потому что нет GPU.
+- Tuning пока отдельно оформлен только для `LinearSVC`; `SGD hinge` еще стоит проверить.
+- GloVe-артефакт сохранен по метрикам корректно, но без полного run-config в самом `metrics.json`.
 - Локально проект запускался в смешанной среде Python `3.8` / Jupyter kernel `3.12`; для чистого воспроизведения лучше собрать одно новое окружение.
 
 ## Next Steps
