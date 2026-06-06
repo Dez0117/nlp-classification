@@ -279,16 +279,3 @@ python compare_transformers.py --artifacts-dir artifacts/transformer --output-pa
 | GloVe branch | `glove-wiki-gigaword-100_avg_logreg` | 0.8227 | 0.9093 | 0.8400 | executed, legacy artifact |
 | transformer branch | `distilbert-base-uncased` | n/a | n/a | n/a | dry-run only |
 
-## Limitations
-
-- Transformer fine-tuning в текущем окружении не доведен до метрик, потому что нет GPU.
-- Tuning пока отдельно оформлен только для `LinearSVC`; `SGD hinge` еще стоит проверить.
-- GloVe-артефакт сохранен по метрикам корректно, но без полного run-config в самом `metrics.json`.
-- Локально проект запускался в смешанной среде Python `3.8` / Jupyter kernel `3.12`; для чистого воспроизведения лучше собрать одно новое окружение.
-
-## Next Steps
-
-- Прогнать хотя бы один полноценный GPU-запуск для `distilbert-base-uncased` или `roberta-base`.
-- Сравнить tuned `LinearSVC` с tuned `SGD hinge`.
-- При наличии ресурсов проверить `Longformer` или более длинный `max_length` для длинных новостей.
-- Привести legacy GloVe-артефакт к тому же уровню логирования, что и transformer CLI.
